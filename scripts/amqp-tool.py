@@ -33,7 +33,6 @@ idle_timeout = 0  # stop after this many seconds without a new message, 0 = wait
 
 MODES = ("test", "queue", "produce", "consume")
 
-
 protocol = "amqps" if tls else "amqp"
 url = '{0}://{1}:{2}@{3}:{4}/{5}'.format(protocol, user, password, host, port, vhost)
 
@@ -48,7 +47,6 @@ if tls:
 else:
     ssl_options = None
 
-
 def usage():
     print(f"Usage: {sys.argv[0]} <{'|'.join(MODES)}>")
     print(f"Modes:")
@@ -59,14 +57,12 @@ def usage():
     print(f"All the settings are edited at the top of this file.")
     exit(1)
 
-
 def limit_reached(count, limit):
     """A limit of 0 means there is no limit and the mode runs until interrupted."""
     if limit == 0:
         return False
 
     return count >= limit
-
 
 def do_produce(simple_queue):
     seq = 0
@@ -80,7 +76,6 @@ def do_produce(simple_queue):
             time.sleep(interval)
 
     print(f"Done, {seq} messages sent to queue '{queue}'.")
-
 
 def do_consume(simple_queue):
     received = 0
@@ -104,26 +99,34 @@ def do_consume(simple_queue):
 
     print(f"Done, {received} messages read from queue '{queue}'.")
 
-
 def run(mode):
-    with Connection(url, ssl=ssl_options) as conn:
-        conn.connect()
-        print(f"Connection established, credentials of user '{user}' are valid.")
+    while True:
+        try:
+            with Connection(url, ssl=ssl_options) as conn:
+                conn.connect()
+                print(f"Connection established, credentials of user '{user}' are valid.")
 
-        if mode == "test":
-            return
+                if mode == "test":
+                    return
 
-        simple_queue = conn.SimpleQueue(queue, queue_opts={'durable': durable})
-        with simple_queue:
-            if mode == "queue":
-                # the queue is declared lazily by SimpleQueue on the first put/get, so do it here
-                simple_queue.queue.declare(channel=conn.default_channel)
-                print(f"Queue '{queue}' declared, durable={durable}.")
-            elif mode == "produce":
-                do_produce(simple_queue)
-            elif mode == "consume":
-                do_consume(simple_queue)
-
+                simple_queue = conn.SimpleQueue(queue, queue_opts={'durable': durable})
+                with simple_queue:
+                    if mode == "queue":
+                        # the queue is declared lazily by SimpleQueue on the first put/get, so do it here
+                        simple_queue.queue.declare(channel=conn.default_channel)
+                        print(f"Queue '{queue}' declared, durable={durable}.")
+                        return
+                    elif mode == "produce":
+                        do_produce(simple_queue)
+                        return
+                    elif mode == "consume":
+                        do_consume(simple_queue)
+                        return
+        except KeyboardInterrupt:
+            raise
+        except Exception as e:
+            print(f"Connection error encountered: {e}. Retrying in 5 seconds...")
+            time.sleep(5)
 
 if __name__ == "__main__":
     if len(sys.argv) != 2 or sys.argv[1] not in MODES:
